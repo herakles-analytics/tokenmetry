@@ -1,0 +1,6 @@
+Tokenmetry Self-Hosted Server
+Published by Herakles Analytics AB.
+Maintained by Niklas Johansson Pavelea (@niklaserik).
+
+The server source is distributed under AGPL-3.0-only. Dependencies listed in
+Cargo.lock are separately licensed by their respective authors.

@@ -1,0 +1,147 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "copilot-chat" } },
+          { "key": "service.version", "value": { "stringValue": "0.40.0" } }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": { "name": "copilot-chat" },
+          "spans": [
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "eee19b7ec3c1b174",
+              "parentSpanId": "eee19b7ec3c1b173",
+              "name": "chat gpt-5.2",
+              "kind": 3,
+              "startTimeUnixNano": "1793700020000000000",
+              "endTimeUnixNano": "1793700024000000000",
+              "attributes": [
+                { "key": "gen_ai.operation.name", "value": { "stringValue": "chat" } },
+                { "key": "gen_ai.provider.name", "value": { "stringValue": "github" } },
+                { "key": "gen_ai.request.model", "value": { "stringValue": "gpt-5.2" } },
+                { "key": "gen_ai.response.model", "value": { "stringValue": "gpt-5.2-2026-10-01" } },
+                { "key": "gen_ai.response.id", "value": { "stringValue": "chatcmpl-Cx1a2B3c" } },
+                { "key": "gen_ai.conversation.id", "value": { "stringValue": "conv-1" } },
+                { "key": "gen_ai.agent.name", "value": { "stringValue": "editAgent" } },
+                { "key": "gen_ai.usage.input_tokens", "value": { "intValue": "12000" } },
+                { "key": "gen_ai.usage.cache_read.input_tokens", "value": { "intValue": "8000" } },
+                { "key": "gen_ai.usage.cache_creation.input_tokens", "value": { "intValue": "500" } },
+                { "key": "gen_ai.usage.output_tokens", "value": { "intValue": "700" } },
+                { "key": "gen_ai.usage.reasoning.output_tokens", "value": { "intValue": "300" } },
+                { "key": "copilot_chat.copilot_usage_nano_aiu", "value": { "intValue": "4200000" } },
+                { "key": "copilot_chat.repo.remote_url", "value": { "stringValue": "https://github.com/acme/private-repo" } },
+                { "key": "copilot_chat.repo.head_branch_name", "value": { "stringValue": "feature/secret-branch" } },
+                { "key": "enduser.id", "value": { "stringValue": "someone@example.com" } },
+                { "key": "gen_ai.input.messages", "value": { "stringValue": "[{\"role\":\"user\",\"content\":\"SECRET PROMPT TEXT in /src/acme/app.ts\"}]" } },
+                { "key": "gen_ai.output.messages", "value": { "stringValue": "SECRET OUTPUT" } }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "eee19b7ec3c1b175",
+              "name": "chat claude-sonnet-4.5",
+              "startTimeUnixNano": "1793700025000000000",
+              "endTimeUnixNano": "1793700026000000000",
+              "attributes": [
+                { "key": "gen_ai.operation.name", "value": { "stringValue": "chat" } },
+                { "key": "gen_ai.provider.name", "value": { "stringValue": "github" } },
+                { "key": "gen_ai.request.model", "value": { "stringValue": "claude-sonnet-4.5" } },
+                { "key": "gen_ai.conversation.id", "value": { "stringValue": "conv-1" } },
+                { "key": "gen_ai.usage.input_tokens", "value": { "intValue": "500" } },
+                { "key": "gen_ai.usage.output_tokens", "value": { "intValue": "20" } },
+                { "key": "gen_ai.usage.reasoning_tokens", "value": { "intValue": "0" } }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "eee19b7ec3c1b173",
+              "name": "invoke_agent editAgent",
+              "startTimeUnixNano": "1793700019000000000",
+              "endTimeUnixNano": "1793700027000000000",
+              "attributes": [
+                { "key": "gen_ai.operation.name", "value": { "stringValue": "invoke_agent" } },
+                { "key": "gen_ai.provider.name", "value": { "stringValue": "github" } },
+                { "key": "gen_ai.agent.name", "value": { "stringValue": "editAgent" } },
+                { "key": "gen_ai.usage.input_tokens", "value": { "intValue": "12500" } },
+                { "key": "gen_ai.usage.output_tokens", "value": { "intValue": "720" } }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "eee19b7ec3c1b176",
+              "name": "execute_tool read_file",
+              "startTimeUnixNano": "1793700024100000000",
+              "endTimeUnixNano": "1793700024200000000",
+              "attributes": [
+                { "key": "gen_ai.operation.name", "value": { "stringValue": "execute_tool" } },
+                { "key": "gen_ai.tool.name", "value": { "stringValue": "read_file" } },
+                { "key": "gen_ai.tool.call.arguments", "value": { "stringValue": "{\"path\":\"/src/acme/app.ts\"}" } }
+              ]
+            },
+            {
+              "traceId": "6c9f00a8a9149214e37ac744924fd71d",
+              "spanId": "fff20c8fd4d2c285",
+              "name": "chat gpt-5.2",
+              "startTimeUnixNano": "1793700030000000000",
+              "endTimeUnixNano": "1793700031000000000",
+              "status": { "code": 2, "message": "Canceled" },
+              "attributes": [
+                { "key": "gen_ai.operation.name", "value": { "stringValue": "chat" } },
+                { "key": "gen_ai.provider.name", "value": { "stringValue": "github" } },
+                { "key": "gen_ai.request.model", "value": { "stringValue": "gpt-5.2" } },
+                { "key": "error.type", "value": { "stringValue": "Canceled" } }
+              ]
+            },
+            {
+              "traceId": "6c9f00a8a9149214e37ac744924fd71d",
+              "spanId": "fff20c8fd4d2c286",
+              "name": "chat gpt-4.1",
+              "startTimeUnixNano": "1793700032000000000",
+              "endTimeUnixNano": "1793700033000000000",
+              "attributes": [
+                { "key": "gen_ai.operation.name", "value": { "stringValue": "chat" } },
+                { "key": "gen_ai.provider.name", "value": { "stringValue": "openai" } },
+                { "key": "gen_ai.request.model", "value": { "stringValue": "gpt-4.1" } },
+                { "key": "gen_ai.usage.input_tokens", "value": { "intValue": "900" } },
+                { "key": "gen_ai.usage.output_tokens", "value": { "intValue": "40" } }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "copilot-chat" } },
+          { "key": "project.id", "value": { "stringValue": "acme-web" } }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "7da011b9ba25a325f48bd855a35e082e",
+              "spanId": "a0a31d9ae5e3d396",
+              "name": "chat gpt-5.2",
+              "startTimeUnixNano": "1793700040000000000",
+              "endTimeUnixNano": "1793700041000000000",
+              "attributes": [
+                { "key": "gen_ai.operation.name", "value": { "stringValue": "chat" } },
+                { "key": "gen_ai.provider.name", "value": { "stringValue": "github" } },
+                { "key": "gen_ai.request.model", "value": { "stringValue": "gpt-5.2" } },
+                { "key": "gen_ai.response.id", "value": { "stringValue": "chatcmpl-Dy4e5F6g" } },
+                { "key": "gen_ai.usage.input_tokens", "value": { "intValue": "300" } },
+                { "key": "gen_ai.usage.output_tokens", "value": { "intValue": "15" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[package]
+name = "ledger-store"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Usage-ledger repository contracts, the SQLite store and a contract suite every store must pass"
+
+[features]
+# The contract suite, for other stores' tests. The crate's own tests always build it.
+contract = []
+
+[package.metadata.tokenmetry]
+publisher = "Herakles Analytics AB"
+
+[dependencies]
+ledger-core = { path = "../ledger-core" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }

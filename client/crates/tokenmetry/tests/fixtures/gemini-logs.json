@@ -1,0 +1,87 @@
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "gemini-cli" } },
+          { "key": "session.id", "value": { "stringValue": "gsess-1" } }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "scope": { "name": "gemini-cli" },
+          "logRecords": [
+            {
+              "timeUnixNano": "1793700020000000000",
+              "body": { "stringValue": "API request to gemini-3-pro." },
+              "attributes": [
+                { "key": "event.name", "value": { "stringValue": "gemini_cli.api_request" } },
+                { "key": "event.timestamp", "value": { "stringValue": "2026-11-03T10:00:20.000Z" } },
+                { "key": "session.id", "value": { "stringValue": "gsess-1" } },
+                { "key": "model", "value": { "stringValue": "gemini-3-pro" } },
+                { "key": "prompt_id", "value": { "stringValue": "gsess-1########0" } },
+                { "key": "request_text", "value": { "stringValue": "SECRET PROMPT TEXT" } }
+              ]
+            },
+            {
+              "timeUnixNano": "1793700024000000000",
+              "body": { "stringValue": "API response from gemini-3-pro. Status: 200. Duration: 4000ms." },
+              "attributes": [
+                { "key": "session.id", "value": { "stringValue": "gsess-1" } },
+                { "key": "installation.id", "value": { "stringValue": "inst-1" } },
+                { "key": "interactive", "value": { "boolValue": true } },
+                { "key": "user.email", "value": { "stringValue": "someone@example.com" } },
+                { "key": "auth_type", "value": { "stringValue": "oauth-personal" } },
+                { "key": "event.name", "value": { "stringValue": "gemini_cli.api_response" } },
+                { "key": "event.timestamp", "value": { "stringValue": "2026-11-03T10:00:24.000Z" } },
+                { "key": "model", "value": { "stringValue": "gemini-3-pro" } },
+                { "key": "duration_ms", "value": { "intValue": 4000 } },
+                { "key": "input_token_count", "value": { "intValue": 12000 } },
+                { "key": "output_token_count", "value": { "intValue": 400 } },
+                { "key": "cached_content_token_count", "value": { "intValue": 8000 } },
+                { "key": "thoughts_token_count", "value": { "intValue": 250 } },
+                { "key": "tool_token_count", "value": { "intValue": 30 } },
+                { "key": "total_token_count", "value": { "intValue": 12680 } },
+                { "key": "prompt_id", "value": { "stringValue": "gsess-1########0" } },
+                { "key": "status_code", "value": { "intValue": 200 } },
+                { "key": "finish_reasons", "value": { "arrayValue": { "values": [ { "stringValue": "stop" } ] } } },
+                { "key": "role", "value": { "stringValue": "main" } },
+                { "key": "response_text", "value": { "stringValue": "SECRET PROMPT TEXT in /src/acme/billing" } },
+                { "key": "http.status_code", "value": { "intValue": 200 } }
+              ]
+            },
+            {
+              "timeUnixNano": "1793700024000000000",
+              "body": { "stringValue": "GenAI operation details from gemini-3-pro. Status: 200. Duration: 4000ms." },
+              "attributes": [
+                { "key": "event.name", "value": { "stringValue": "gen_ai.client.inference.operation.details" } },
+                { "key": "session.id", "value": { "stringValue": "gsess-1" } },
+                { "key": "gen_ai.request.model", "value": { "stringValue": "gemini-3-pro" } },
+                { "key": "gen_ai.usage.input_tokens", "value": { "intValue": 12000 } },
+                { "key": "gen_ai.usage.output_tokens", "value": { "intValue": 400 } }
+              ]
+            },
+            {
+              "timeUnixNano": "1793700025000000000",
+              "body": { "stringValue": "API response from gemini-3-flash. Status: 200. Duration: 300ms." },
+              "attributes": [
+                { "key": "session.id", "value": { "stringValue": "gsess-1" } },
+                { "key": "event.name", "value": { "stringValue": "gemini_cli.api_response" } },
+                { "key": "event.timestamp", "value": { "stringValue": "2026-11-03T10:00:25.000Z" } },
+                { "key": "model", "value": { "stringValue": "gemini-3-flash" } },
+                { "key": "input_token_count", "value": { "intValue": 900 } },
+                { "key": "output_token_count", "value": { "intValue": 12 } },
+                { "key": "cached_content_token_count", "value": { "intValue": 0 } },
+                { "key": "thoughts_token_count", "value": { "intValue": 0 } },
+                { "key": "tool_token_count", "value": { "intValue": 0 } },
+                { "key": "total_token_count", "value": { "intValue": 912 } },
+                { "key": "prompt_id", "value": { "stringValue": "gsess-1########0" } },
+                { "key": "role", "value": { "stringValue": "utility_router" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+name: Prepare Tokenmetry release
+
+on:
+  workflow_dispatch:
+    inputs:
+      attest:
+        description: Create GitHub attestations for an approved public release tag
+        type: boolean
+        default: false
+      approved_commit:
+        description: Full approved public commit SHA (required for attestation)
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: '1.99.1'
+
+jobs:
+  debian:
+    name: Debian (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            image: docker.io/library/rust:1.99.1-bookworm@sha256:4715c3ad743951a3cea90e8b432f2a17e0ef5f3f3c3abf75108879e783b396f0
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            image: docker.io/library/rust:1.99.1-bookworm@sha256:e566673f94ee3013baae79d08125b5ca1e66e9be2db8d4e07f2e4f81b5b99807
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.12.0'
+      - run: rustup component add rust-docs
+      - name: Fetch locked dependencies
+        run: |
+          (cd client && cargo fetch --locked)
+          (cd server && cargo fetch --locked)
+      - name: Build, package and install
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          node release-assets.ts build "$RUNNER_TEMP/packages" "$ARCH"
+          dpkg -i "$RUNNER_TEMP"/packages/*.deb
+          tokenmetry --version
+          tokenmetry-server --version
+          for package in tokenmetry tokenmetry-server; do
+            test -s "/usr/share/doc/$package/THIRD-PARTY-NOTICES.md"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-part-${{ github.run_attempt }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/packages/*.deb
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.12.0'
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-docs
+      - name: Fetch locked dependencies and build
+        run: |
+          (cd client && cargo fetch --locked)
+          (cd server && cargo fetch --locked)
+          node release-assets.ts build "$RUNNER_TEMP/packages" darwin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-part-${{ github.run_attempt }}-darwin
+          path: ${{ runner.temp }}/packages/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  assemble:
+    needs: [debian, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.12.0'
+      - name: Check approved release tag
+        if: inputs.attest
+        env:
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+        run: node release-assets.ts authorize
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: release-part-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/parts
+          digest-mismatch: error
+      - name: Add source archives and seal asset inventory
+        run: node release-assets.ts assemble "$RUNNER_TEMP/assets" "$RUNNER_TEMP/parts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: bundle
+        with:
+          name: release-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/assets/*
+          if-no-files-found: error
+          compression-level: 0
+
+  attest:
+    if: inputs.attest && github.repository == 'herakles-analytics/tokenmetry' && github.ref_type == 'tag'
+    needs: assemble
+    environment: public-release-attestation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Require independent approval of the release commit
+        env:
+          DISPATCH_COMMIT: ${{ inputs.approved_commit }}
+          APPROVED_RELEASE_COMMIT: ${{ vars.APPROVED_RELEASE_COMMIT }}
+        run: |
+          test -n "$APPROVED_RELEASE_COMMIT"
+          test "$APPROVED_RELEASE_COMMIT" = "$DISPATCH_COMMIT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.artifact_id }}
+          path: ${{ runner.temp }}/assets
+          digest-mismatch: error
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/assets/*

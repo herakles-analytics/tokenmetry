@@ -1,0 +1,33 @@
+# ~/.config/tokenmetry/agent.toml. `tokenmetry setup` and `tokenmetry config set`
+# write it. Use `tokenmetry config set <key> <value>` to edit it and keep comments.
+
+# Loopback only; the agent refuses any other address.
+listen = "127.0.0.1:4318"
+database = "~/.local/state/tokenmetry/queue.sqlite"
+sync_interval_secs = 10
+# Where Codex keeps session rollouts, which name each session's start directory.
+# Default: $CODEX_HOME, else ~/.codex.
+# codex_home = "~/.codex"
+# The clients `setup` wires and `doctor` checks: claude, codex, gemini, copilot, opencode.
+# Default: claude, codex and gemini; GitHub Copilot and OpenCode are wired only when listed.
+# clients = ["claude", "codex"]
+
+# The destination. A new config points at the hosted ledger (`config set destination
+# cloud`); `config set destination <url>` points at a self-hosted server and `none` only
+# queues locally. Once usage is queued for a server, move with `tokenmetry switch`.
+[server]
+url = "http://127.0.0.1:8788"
+# Each destination has its own token file, so a token is never sent to another server:
+# `device-token-<host>-<digest of the full URL>`, as `config set destination` writes it.
+# For a self-hosted server, put the token printed by
+# `tokenmetry-server --db /path/to/ledger.sqlite3 token create my-device` in it and chmod 600.
+token_file = "~/.config/tokenmetry/device-token-127.0.0.1-efde232628f3961647f75ca72e409469"
+# Optional. Without it the first backend contacted is pinned in the local queue.
+# installation_id = "00000000-0000-0000-0000-000000000000"
+
+# A repository can name its project in a committed `.tokenmetry.toml`
+# (`tokenmetry project init`). Roots here cover directories without one; the more
+# specific of the two wins. Ambiguous or unknown directories stay unallocated.
+[[projects]]
+id = "example"
+paths = ["~/projects/example"]

@@ -1,0 +1,6 @@
+Tokenmetry Client
+Published by Herakles Analytics AB.
+Maintained by Niklas Johansson Pavelea (@niklaserik).
+
+The client source is distributed under Apache-2.0. Dependencies listed in
+Cargo.lock are separately licensed by their respective authors.
