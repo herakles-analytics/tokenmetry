@@ -9,6 +9,17 @@ the self-hosted server.
 | [Client](client/README.md) | Collects usage from supported coding tools and syncs it to your chosen ledger. | [Apache-2.0](client/LICENSE) |
 | [Self-hosted server](server/README.md) | Runs a usage ledger and reporting API backed by SQLite. | [AGPL-3.0-only](server/LICENSE) |
 
+## Example
+
+These screenshots use synthetic events from local runs. The client example
+shows selected fields from `tokenmetry status` before and after sync. The
+server example sums one week of usage across tools and models per project
+using the self-hosted report API.
+
+![Client queue with six events pending before sync and six acknowledged after sync](docs/examples/client-queue.png)
+
+![Weekly usage across four sample projects with uncached input, output, cache reads and cache writes](docs/examples/server-usage.png)
+
 ## Build from source
 
 Each component has its own Cargo workspace and lockfile. The CI workflow tests
