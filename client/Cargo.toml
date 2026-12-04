@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = ["crates/tokenmetry"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+publish = false

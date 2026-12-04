@@ -1,0 +1,31 @@
+[package]
+name = "tokenmetry-server"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Self-hosted ledger server on SQLite: ingest from usage agents and reports"
+
+[package.metadata.tokenmetry]
+publisher = "Herakles Analytics AB"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+getrandom = "0.2"
+ledger-core = { path = "../ledger-core" }
+ledger-store = { path = "../ledger-store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

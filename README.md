@@ -1,0 +1,43 @@
+# Tokenmetry
+
+Tokenmetry collects and records usage from AI coding tools. Use the client
+with [Tokenmetry Cloud](https://tokenmetry.eu/) or run your own ledger with
+the self-hosted server.
+
+| Component | What it does | License |
+| --- | --- | --- |
+| [Client](client/README.md) | Collects usage from supported coding tools and syncs it to your chosen ledger. | [Apache-2.0](client/LICENSE) |
+| [Self-hosted server](server/README.md) | Runs a usage ledger and reporting API backed by SQLite. | [AGPL-3.0-only](server/LICENSE) |
+
+## Build from source
+
+Each component has its own Cargo workspace and lockfile. The CI workflow tests
+both workspaces with Rust 1.99.1.
+
+```sh
+git clone https://github.com/herakles-analytics/tokenmetry.git
+cd tokenmetry
+```
+
+From the repository root, build the component you want:
+
+```sh
+(cd client && cargo build --locked --release -p tokenmetry)
+(cd server && cargo build --locked --release -p tokenmetry-server)
+```
+
+See the [client setup guide](client/README.md) to choose a ledger and configure
+collection. See the [server guide](server/README.md) for the SQLite database
+and server options.
+
+## Security
+
+Report vulnerabilities privately using [SECURITY.md](SECURITY.md).
+Check the OpenPGP primary fingerprint
+`5CF3 12B8 0386 EF97 B50E 9E02 B2DD E300 08A9 74DB` against the
+[company-controlled fingerprint](https://tokenmetry.eu/release-key.txt).
+See [Preparing a release](RELEASING.md) for signature, checksum and build
+provenance verification.
+
+Published by Herakles Analytics AB. Maintained by
+[Niklas Johansson Pavelea](https://github.com/niklaserik).

@@ -1,0 +1,76 @@
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "claude-code" } },
+          { "key": "project.id", "value": { "stringValue": "acme-web" } }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "scope": { "name": "com.anthropic.claude_code.events" },
+          "logRecords": [
+            {
+              "timeUnixNano": "1793700000000000000",
+              "body": { "stringValue": "claude_code.user_prompt" },
+              "attributes": [
+                { "key": "event.name", "value": { "stringValue": "user_prompt" } },
+                { "key": "prompt", "value": { "stringValue": "SECRET PROMPT TEXT" } }
+              ]
+            },
+            {
+              "timeUnixNano": "1793700001000000000",
+              "body": { "stringValue": "claude_code.api_request" },
+              "attributes": [
+                { "key": "event.name", "value": { "stringValue": "api_request" } },
+                { "key": "event.timestamp", "value": { "stringValue": "2026-11-03T10:00:01.000Z" } },
+                { "key": "event.sequence", "value": { "intValue": "4" } },
+                { "key": "session.id", "value": { "stringValue": "sess-1" } },
+                { "key": "request_id", "value": { "stringValue": "req_011CAbc" } },
+                { "key": "model", "value": { "stringValue": "claude-opus-5-5" } },
+                { "key": "input_tokens", "value": { "intValue": "120" } },
+                { "key": "output_tokens", "value": { "intValue": "800" } },
+                { "key": "cache_read_tokens", "value": { "intValue": "40000" } },
+                { "key": "cache_creation_tokens", "value": { "intValue": "2000" } },
+                { "key": "cost_usd", "value": { "doubleValue": 0.0425 } },
+                { "key": "workspace.host_paths", "value": { "arrayValue": { "values": [ { "stringValue": "/src/other" } ] } } }
+              ]
+            },
+            {
+              "timeUnixNano": "1793700002000000000",
+              "body": { "stringValue": "claude_code.api_request" },
+              "attributes": [
+                { "key": "event.name", "value": { "stringValue": "api_request" } },
+                { "key": "model", "value": { "stringValue": "claude-haiku-5-5" } },
+                { "key": "output_tokens", "value": { "intValue": "5" } }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": { "attributes": [ { "key": "service.name", "value": { "stringValue": "claude-code" } } ] },
+      "scopeLogs": [
+        {
+          "logRecords": [
+            {
+              "timeUnixNano": "1793700003000000000",
+              "body": { "stringValue": "claude_code.api_request" },
+              "attributes": [
+                { "key": "event.name", "value": { "stringValue": "api_request" } },
+                { "key": "session.id", "value": { "stringValue": "sess-2" } },
+                { "key": "model", "value": { "stringValue": "claude-sonnet-5-5" } },
+                { "key": "input_tokens", "value": { "intValue": 10 } },
+                { "key": "output_tokens", "value": { "intValue": 20 } },
+                { "key": "cost_usd_micros", "value": { "intValue": "1500" } },
+                { "key": "workspace.host_paths", "value": { "stringValue": "[\"/src/acme/billing/api\"]" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

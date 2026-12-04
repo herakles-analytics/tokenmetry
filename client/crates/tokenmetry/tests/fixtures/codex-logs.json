@@ -1,0 +1,36 @@
+{
+  "resource_logs": [
+    {
+      "resource": { "attributes": [ { "key": "service.name", "value": { "string_value": "codex_cli_rs" } } ] },
+      "scope_logs": [
+        {
+          "log_records": [
+            {
+              "time_unix_nano": "1793700010000000000",
+              "attributes": [
+                { "key": "event.name", "value": { "string_value": "codex.sse_event" } },
+                { "key": "event.kind", "value": { "string_value": "response.output_text.delta" } }
+              ]
+            },
+            {
+              "time_unix_nano": "1793700011000000000",
+              "attributes": [
+                { "key": "event.name", "value": { "string_value": "codex.sse_event" } },
+                { "key": "event.kind", "value": { "string_value": "response.completed" } },
+                { "key": "event.timestamp", "value": { "string_value": "2026-11-03T10:00:11.000Z" } },
+                { "key": "conversation.id", "value": { "string_value": "conv-9" } },
+                { "key": "model", "value": { "string_value": "gpt-6.1-sol" } },
+                { "key": "user.email", "value": { "string_value": "someone@example.com" } },
+                { "key": "input_token_count", "value": { "int_value": "5000" } },
+                { "key": "cached_token_count", "value": { "int_value": "4096" } },
+                { "key": "output_token_count", "value": { "int_value": "300" } },
+                { "key": "reasoning_token_count", "value": { "int_value": "120" } },
+                { "key": "tool_token_count", "value": { "int_value": "5300" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
