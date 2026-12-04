@@ -217,7 +217,7 @@ pub struct NewDeviceBody {
 }
 
 /// A device with its token, which is shown this once.
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 pub struct IssuedDevice {
     device: DeviceSummary,
     token: String,
