@@ -179,14 +179,17 @@ async fn discard() -> Response {
 }
 
 fn unsupported_encoding(headers: &HeaderMap) -> Option<&'static str> {
-    let content_type = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
-    if !content_type.trim_start().to_ascii_lowercase().starts_with("application/json") {
+    let mut content_types = headers.get_all(header::CONTENT_TYPE).iter();
+    let content_type = content_types.next().and_then(|v| v.to_str().ok()).unwrap_or("");
+    let media_type = content_type.split(';').next().unwrap_or("").trim();
+    if content_types.next().is_some() || !media_type.eq_ignore_ascii_case("application/json") {
         return Some("only OTLP/HTTP JSON is supported; set the exporter protocol to http/json");
     }
-    match headers.get(header::CONTENT_ENCODING).and_then(|v| v.to_str().ok()) {
-        None | Some("identity") => None,
-        Some(_) => Some("compressed OTLP payloads are not supported; disable exporter compression"),
-    }
+    headers
+        .get_all(header::CONTENT_ENCODING)
+        .iter()
+        .any(|value| !value.as_bytes().eq_ignore_ascii_case(b"identity"))
+        .then_some("compressed OTLP payloads are not supported; disable exporter compression")
 }
 
 /// serde messages can quote the offending value; only its position and category are logged.
@@ -266,5 +269,34 @@ async fn store(
             tracing::error!(%error, "queue task failed; asking the exporter to retry");
             StatusCode::SERVICE_UNAVAILABLE.into_response()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn otlp_requires_the_json_media_type_and_no_compression() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json-seq"));
+        assert!(unsupported_encoding(&headers).is_some());
+
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("Application/JSON; charset=utf-8"));
+        assert!(unsupported_encoding(&headers).is_none());
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("Identity"));
+        assert!(unsupported_encoding(&headers).is_none());
+
+        headers.append(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        assert!(unsupported_encoding(&headers).is_some());
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        assert!(unsupported_encoding(&headers).is_some());
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_bytes(&[0x80]).unwrap());
+        assert!(unsupported_encoding(&headers).is_some());
+
+        headers.remove(header::CONTENT_ENCODING);
+        headers.append(header::CONTENT_TYPE, HeaderValue::from_static("text/plain"));
+        assert!(unsupported_encoding(&headers).is_some());
     }
 }
