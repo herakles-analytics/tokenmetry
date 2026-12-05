@@ -886,6 +886,11 @@ fn fake_launchd(home: &Home, stop_result: &str) {
         "fake-bin/launchctl",
         &format!(
             r#"#!/bin/sh
+case "$2" in
+  user/*)
+    printf 'Could not find service "fixture"\n' >&2
+    exit 113 ;;
+esac
 case "$1/$2" in
   bootout/*/com.github.niklaserik.usage-agent)
     printf '%s\n' "$*" >> "$CALLS"
@@ -1424,7 +1429,7 @@ esac
 "#,
     );
     let args = ["setup", "--autostart", "systemd", "--no-start"];
-    let manual = "#manual-systemd-migration";
+    let manual = "manual steps at https://tokenmetry.eu/migrate";
     assert!(migration_json(&home, &exe, &["setup", "--autostart", "systemd", "--dry-run"]).0);
     for (flag, reason) in [("disconnected", "Failed to connect to bus"), ("invalid", "invalid systemd MainPID")] {
         let flag = write_fixture(&home, &format!("service-calls.{flag}"), "");
@@ -1446,7 +1451,7 @@ esac
     }
 
     let journal = write_fixture(&home, ".tokenmetry-migration.json", "fixture journal\n");
-    let recovery = "#recover-an-existing-linux-migration-journal";
+    let recovery = "recovery steps at https://tokenmetry.eu/migrate";
     let (ok, report) = migration_json(&home, &exe, &args);
     assert!(!ok && report.to_string().contains(recovery), "{report}");
     if cfg!(target_os = "linux") {
@@ -1687,10 +1692,7 @@ fn setup_refuses_xdg_and_service_config_disagreement_before_stopping() {
     write_legacy_plist(&home);
     for (text, expected) in [
         ("database = '~/custom.sqlite'\n", "legacy database"),
-        (
-            "[server]\nurl = 'https://ledger.example'\ntoken_file = '~/.config/ai-usage-ledger/custom-token'\n",
-            "legacy token file",
-        ),
+        ("[server]\nurl = 'https://ledger.example'\ntoken_file = '~/.config/custom-token'\n", "legacy token file"),
     ] {
         write_fixture(&home, &format!("{OLD_CONFIG_DIR}/agent.toml"), text);
         let result = migration_command(&home, exe, &args).output().unwrap();
@@ -1766,7 +1768,7 @@ fn rollback_restores_an_interrupted_move_and_the_prior_launchd_state() {
         }
     }
     let (ok, report) = migration_json(&home, exe, &args);
-    assert!(!ok && report["error"].as_str().unwrap().contains("#rollback-an-interrupted-migration"), "{report}");
+    assert!(!ok && report["error"].as_str().unwrap().contains("https://tokenmetry.eu/migrate"), "{report}");
     let backup = &record["backups"][0];
     std::fs::rename(backup["backup"].as_str().unwrap(), backup["source"].as_str().unwrap()).unwrap();
     let result = Command::new(home.path().join("fake-bin/launchctl"))

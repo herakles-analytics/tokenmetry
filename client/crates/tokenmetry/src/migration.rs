@@ -177,6 +177,8 @@ struct PriorService {
     loaded: bool,
     active: bool,
     enabled: Option<bool>,
+    #[serde(default)]
+    launchd_domain: Option<LaunchdDomain>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -278,7 +280,7 @@ impl Journal {
             {
                 ensure!(
                     target.identity.is_none() && data_identity(&target.after)?.is_none(),
-                    "{} appeared during migration of an empty queue; follow the rollback in docs/install-prompt.md#rollback-an-interrupted-migration",
+                    "{} appeared during migration of an empty queue; follow the rollback at https://tokenmetry.eu/migrate",
                     target.after.display()
                 );
             }
@@ -315,10 +317,7 @@ impl Migration {
             paths.config.from.display()
         );
         let recover = || {
-            format!(
-                "follow the rollback in docs/install-prompt.md#rollback-an-interrupted-migration; keep {} and all queue files",
-                path.display()
-            )
+            format!("follow the rollback at https://tokenmetry.eu/migrate; keep {} and all queue files", path.display())
         };
         let existing = Journal::read(&path, &paths).with_context(recover)?;
         let resume = existing.is_some();
@@ -423,19 +422,13 @@ impl Migration {
                 queue.display()
             );
             if let (Some(old), Some(new)) = (&old.server, &new.server) {
-                let expected = crate::config::default_token_file(&legacy_config, &old.url);
-                ensure!(
-                    resume || entry_path(&old.token_file)? == expected,
-                    "legacy token file {} disagrees with the default {}; restore the original layout first",
-                    old.token_file.display(),
-                    expected.display()
-                );
                 let token = DataTarget::plan(&old.token_file, &new.token_file, &mappings)?;
                 ensure!(
-                    token.before == expected,
-                    "legacy token file {} disagrees with the default {}; restore the original layout first",
+                    token.before.parent() == Some(paths.config.from.as_path())
+                        && token.before.file_name() != legacy_config.file_name()
+                        && token.after.parent() == Some(paths.config.to.as_path()),
+                    "legacy token file {} must be separate from agent.toml and in the legacy config directory",
                     old.token_file.display(),
-                    expected.display()
                 );
                 targets.push(token);
             }
@@ -469,14 +462,16 @@ impl Migration {
                 }
                 let exists = metadata(&service_path)?.is_some();
                 if manager == kind || exists || journal.backups.iter().any(|entry| entry.source == service_path) {
-                    let state = service_state(manager, uid, true)?;
-                    let command = journal
+                    let job = launchd_job(uid, OLD_LABEL, Instant::now() + MANAGER_TIMEOUT)?;
+                    let state = job.state();
+                    let saved = journal
                         .backups
                         .iter()
                         .find(|entry| entry.source == service_path)
-                        .map(|entry| {
-                            let definition =
-                                fs::read_to_string(if entry.done { &entry.backup } else { &entry.source })?;
+                        .map(|entry| fs::read_to_string(if entry.done { &entry.backup } else { &entry.source }))
+                        .transpose()?;
+                    let command = saved.as_deref()
+                        .map(|definition| {
                             ensure!(
                                 manager != ServiceKind::Launchd
                                     || state.loaded
@@ -484,14 +479,14 @@ impl Migration {
                                     || !definition.contains("EnvironmentVariables"),
                                 "cannot read the effective environment of the unloaded legacy LaunchAgent; restore the standard definition"
                             );
-                            crate::service::legacy_command(manager, &definition)
+                            crate::service::legacy_command(manager, definition)
                                 .context("cannot read the saved legacy service command")
                         })
                         .transpose()?;
-                    if state.loaded
+                    if let Some(definition) = &job.definition
                         && let Some(expected) = &command
                     {
-                        verify_loaded_command(uid, expected)?;
+                        verify_loaded_command(definition, expected)?;
                     }
                     if !resume {
                         ensure!(
@@ -504,6 +499,14 @@ impl Migration {
                             loaded: state.loaded,
                             active: !state.stopped,
                             enabled: None,
+                            launchd_domain: if state.loaded {
+                                Some(job.domain)
+                            } else {
+                                saved
+                                    .as_deref()
+                                    .is_some_and(crate::service::is_background_launchd)
+                                    .then_some(LaunchdDomain::User)
+                            },
                         });
                     }
                     services.push(OldService { path: service_path, exists, state, command });
@@ -574,11 +577,9 @@ impl Migration {
             service.stop(uid)?;
         }
         for index in 0..journal.directories.len() {
-            journal
-                .validate_targets()
-                .context("follow the rollback in docs/install-prompt.md#rollback-an-interrupted-migration")?;
+            journal.validate_targets().context("follow the rollback at https://tokenmetry.eu/migrate")?;
             journal.directories[index].reconcile().context(
-                "the migration journal and service backups were retained; resolve the error and rerun setup, or follow the rollback in docs/install-prompt.md#rollback-an-interrupted-migration",
+                "the migration journal and service backups were retained; resolve the error and rerun setup, or follow the rollback at https://tokenmetry.eu/migrate",
             )?;
             if let Some(database) = journal.targets.first() {
                 ensure_queue_closed(database.active_path(&journal.directories))?;
@@ -593,9 +594,7 @@ impl Migration {
                 journal.save(&self.path)?;
             }
         }
-        journal
-            .validate_targets()
-            .context("follow the rollback in docs/install-prompt.md#rollback-an-interrupted-migration")?;
+        journal.validate_targets().context("follow the rollback at https://tokenmetry.eu/migrate")?;
         Ok(())
     }
 
@@ -609,6 +608,12 @@ impl Migration {
 
     pub fn awaiting_startup(&self) -> bool {
         self.journal.as_ref().is_some_and(|journal| journal.awaiting_startup)
+    }
+
+    pub fn was_background_launchd(&self) -> bool {
+        self.journal.as_ref().is_some_and(|journal| {
+            journal.prior_service.iter().any(|service| service.launchd_domain == Some(LaunchdDomain::User))
+        })
     }
 
     pub fn record_startup_pending(&mut self) -> Result<()> {
@@ -638,7 +643,7 @@ impl Journal {
     fn check_listen(&self, listen: std::net::SocketAddr) -> Result<()> {
         ensure!(
             self.listen == Some(listen),
-            "listen differs from the migration journal; restore the recorded listen and finish setup or follow the rollback in docs/install-prompt.md#rollback-an-interrupted-migration"
+            "listen differs from the migration journal; restore the recorded listen and finish setup or follow the rollback at https://tokenmetry.eu/migrate"
         );
         Ok(())
     }
@@ -670,15 +675,17 @@ struct OldService {
 
 impl OldService {
     fn stop(&self, uid: u32) -> Result<()> {
-        let current = service_state(ServiceKind::Launchd, uid, true)?;
+        let job = launchd_job(uid, OLD_LABEL, Instant::now() + MANAGER_TIMEOUT)?;
+        let current = job.state();
         if current.stopped && self.state.pid.is_none_or(|pid| !process_exists(pid)) {
             return Ok(());
         }
-        if current.loaded {
+        if let Some(definition) = &job.definition {
             let expected = self.command.as_ref().context("the loaded legacy service has no authoritative command")?;
-            verify_loaded_command(uid, expected)?;
+            verify_loaded_command(definition, expected)?;
+            stop_launchd(&format!("{}/{OLD_LABEL}", job.domain.target(uid)))
+                .with_context(|| format!("stopping the old service from {}", self.path.display()))?;
         }
-        stop_launchd(uid).with_context(|| format!("stopping the old service from {}", self.path.display()))?;
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let state = service_state_until(ServiceKind::Launchd, uid, true, deadline)?;
@@ -812,15 +819,12 @@ fn check_launchd_environment(text: &str) -> Result<()> {
     Ok(())
 }
 
-fn verify_loaded_command(uid: u32, expected: &[String; 4]) -> Result<()> {
-    let output = manager_output("launchctl", &["print", &format!("gui/{uid}/{OLD_LABEL}")])?;
-    let text = std::str::from_utf8(&output.stdout)?;
+fn verify_loaded_command(text: &str, expected: &[String; 4]) -> Result<()> {
     check_launchd_environment(text)?;
     let program = text.lines().find_map(|line| line.trim().strip_prefix("program = "));
     let mut arguments = text.lines().map(str::trim).skip_while(|line| *line != "arguments = {").skip(1);
     ensure!(
-        output.status.success()
-            && program == Some(expected[0].as_str())
+        program == Some(expected[0].as_str())
             && arguments.by_ref().take(4).eq(expected.iter().map(String::as_str))
             && arguments.next() == Some("}"),
         "the effective legacy service command is unavailable or differs from its saved definition (expected {} --config {} run); restore the matching service before continuing",
@@ -828,6 +832,66 @@ fn verify_loaded_command(uid: u32, expected: &[String; 4]) -> Result<()> {
         expected[2]
     );
     Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LaunchdDomain {
+    Gui,
+    User,
+}
+
+impl LaunchdDomain {
+    pub fn target(self, uid: u32) -> String {
+        match self {
+            Self::Gui => format!("gui/{uid}"),
+            Self::User => format!("user/{uid}"),
+        }
+    }
+
+    fn probe(self, uid: u32, label: &str, deadline: Instant) -> Result<Option<LaunchdJob>> {
+        let target = format!("{}/{label}", self.target(uid));
+        let output = manager_output_until("launchctl", &["print", &target], deadline)?;
+        let definition = if output.status.success() {
+            Some(String::from_utf8(output.stdout)?)
+        } else {
+            let error = String::from_utf8_lossy(&output.stderr);
+            match output.status.code() {
+                Some(113) if error.contains("Could not find service") => None,
+                Some(112) if matches!(self, Self::Gui) && error.contains("Could not find domain for user gui:") => {
+                    return Ok(None);
+                }
+                _ => bail!("launchctl could not determine the state of {target} ({})", output.status),
+            }
+        };
+        Ok(Some(LaunchdJob { domain: self, definition }))
+    }
+}
+
+struct LaunchdJob {
+    domain: LaunchdDomain,
+    definition: Option<String>,
+}
+
+impl LaunchdJob {
+    fn state(&self) -> ServiceState {
+        let loaded = self.definition.is_some();
+        let pid = self
+            .definition
+            .as_deref()
+            .and_then(|text| text.lines().filter_map(|line| line.trim().strip_prefix("pid = ")).find_map(positive_pid));
+        ServiceState { loaded, stopped: !loaded, pid }
+    }
+}
+
+fn launchd_job(uid: u32, label: &str, deadline: Instant) -> Result<LaunchdJob> {
+    let gui = LaunchdDomain::Gui.probe(uid, label, deadline)?;
+    let user = LaunchdDomain::User.probe(uid, label, deadline)?.context("missing launchd user domain")?;
+    if user.definition.is_some() {
+        ensure!(gui.as_ref().is_none_or(|job| job.definition.is_none()), "{label} is loaded in both launchd domains");
+        return Ok(user);
+    }
+    Ok(gui.unwrap_or(user))
 }
 
 fn service_state(kind: ServiceKind, uid: u32, old: bool) -> Result<ServiceState> {
@@ -838,19 +902,7 @@ fn service_state_until(kind: ServiceKind, uid: u32, old: bool, deadline: Instant
     match kind {
         ServiceKind::Launchd => {
             let label = if old { OLD_LABEL } else { crate::service::LABEL };
-            let output = manager_output_until("launchctl", &["print", &format!("gui/{uid}/{label}")], deadline)?;
-            if !output.status.success() {
-                let error = String::from_utf8_lossy(&output.stderr);
-                ensure!(
-                    output.status.code() == Some(113) && error.contains("Could not find service"),
-                    "launchctl could not determine the state of {label} ({})",
-                    output.status
-                );
-                return Ok(ServiceState { loaded: false, stopped: true, pid: None });
-            }
-            let state = String::from_utf8(output.stdout)?;
-            let pid = state.lines().filter_map(|line| line.trim().strip_prefix("pid = ")).find_map(positive_pid);
-            Ok(ServiceState { loaded: true, stopped: false, pid })
+            Ok(launchd_job(uid, label, deadline)?.state())
         }
         ServiceKind::Systemd => {
             let unit = if old { OLD_UNIT } else { crate::service::SYSTEMD_UNIT };
@@ -912,8 +964,9 @@ pub fn new_service_pid(kind: ServiceKind, uid: u32) -> Option<i32> {
     new_service_pid_until(kind, uid, Instant::now() + MANAGER_TIMEOUT)
 }
 
-pub fn new_service_loaded(kind: ServiceKind, uid: u32) -> Result<bool> {
-    Ok(service_state(kind, uid, false)?.loaded)
+pub fn new_launchd_service(uid: u32) -> Result<(LaunchdDomain, bool)> {
+    let job = launchd_job(uid, crate::service::LABEL, Instant::now() + MANAGER_TIMEOUT)?;
+    Ok((job.domain, job.definition.is_some()))
 }
 
 pub fn new_service_pid_until(kind: ServiceKind, uid: u32, deadline: Instant) -> Option<i32> {
@@ -1177,9 +1230,8 @@ fn queue_is_open(files: &[(&PathBuf, (u64, u64))]) -> Result<bool> {
     Ok(false)
 }
 
-fn stop_launchd(uid: u32) -> Result<()> {
-    let target = format!("gui/{uid}/{OLD_LABEL}");
-    let output = manager_output("launchctl", &["bootout", &target])?;
+fn stop_launchd(target: &str) -> Result<()> {
+    let output = manager_output("launchctl", &["bootout", target])?;
     // A job that is already unloaded is stopped. Other failures, including a
     // disconnected GUI domain or denied permission, prevent any directory moves.
     let absent = output.status.code() == Some(libc::ESRCH)
@@ -1250,12 +1302,12 @@ fn binary_link_targets(host: &Host, candidates: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 pub const MANUAL_SYSTEMD_MIGRATION: &str =
-    "legacy systemd installation found; follow the manual steps in docs/install-prompt.md#manual-systemd-migration";
+    "legacy systemd installation found; follow the manual steps at https://tokenmetry.eu/migrate";
 
 pub fn manual_systemd_migration(host: &Host, systemd: bool) -> Result<bool> {
     ensure!(
         !systemd || metadata(&host.home.join(".tokenmetry-migration.json"))?.is_none(),
-        "existing Linux migration journal found; follow the recovery steps in docs/install-prompt.md#recover-an-existing-linux-migration-journal"
+        "existing Linux migration journal found; follow the recovery steps at https://tokenmetry.eu/migrate"
     );
     let default_config = host.home.join(".config");
     let config = host.xdg_config_home.as_deref().unwrap_or(&default_config);

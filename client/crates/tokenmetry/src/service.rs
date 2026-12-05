@@ -36,9 +36,25 @@ pub fn render(kind: ServiceKind, spec: &ServiceSpec) -> Result<String> {
     let exe = checked(spec.exe)?;
     let config = checked(spec.config)?;
     match kind {
-        ServiceKind::Launchd => Ok(launchd_plist(exe, config, checked(spec.log)?)),
+        ServiceKind::Launchd => Ok(launchd_plist(exe, config, checked(spec.log)?, false)),
         ServiceKind::Systemd => Ok(systemd_unit(exe, config)),
     }
+}
+
+pub(crate) fn render_background_launchd(spec: &ServiceSpec) -> Result<String> {
+    Ok(launchd_plist(checked(spec.exe)?, checked(spec.config)?, checked(spec.log)?, true))
+}
+
+const BACKGROUND_SESSION: &str = "<key>LimitLoadToSessionType</key>\n  <string>Background</string>";
+
+pub fn is_background_launchd(definition: &str) -> bool {
+    definition
+        .split_once("<key>LimitLoadToSessionType</key>")
+        .is_some_and(|(_, value)| value.trim_start().starts_with("<string>Background</string>"))
+}
+
+pub fn only_adds_background_session(before: &str, after: &str) -> bool {
+    is_background_launchd(after) && after.replacen(&format!("  {BACKGROUND_SESSION}\n"), "", 1) == before
 }
 
 /// A service manager starts the agent in its own working directory (`$HOME` for a systemd
@@ -69,12 +85,13 @@ fn xml_escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 
-fn launchd_plist(exe: &str, config: &str, log: &str) -> String {
+fn launchd_plist(exe: &str, config: &str, log: &str, background: bool) -> String {
     let arguments: String = [exe, "--config", config, "run"]
         .iter()
         .map(|arg| format!("    <string>{}</string>\n", xml_escape(arg)))
         .collect();
     let log = xml_escape(log);
+    let session = if background { format!("  {BACKGROUND_SESSION}\n") } else { String::new() };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -85,7 +102,7 @@ fn launchd_plist(exe: &str, config: &str, log: &str) -> String {
   <key>ProgramArguments</key>
   <array>
 {arguments}  </array>
-  <key>RunAtLoad</key>
+{session}  <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
   <dict>

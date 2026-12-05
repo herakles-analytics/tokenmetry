@@ -465,6 +465,11 @@ fn setup_command(path: &Path, options: &SetupOptions, ui: Ui) -> Result<Outcome>
     let (mut migration, mut config_change) =
         migration::Migration::plan(&host, kind.unwrap_or_else(ServiceKind::for_this_os), uid(), systemd)?;
     let retry_start = migration.awaiting_startup();
+    let background = kind == Some(ServiceKind::Launchd)
+        && (migration.was_background_launchd()
+            || options.start
+                && migration::new_launchd_service(uid())
+                    .is_ok_and(|(domain, _)| domain == migration::LaunchdDomain::User));
     anyhow::ensure!(
         !retry_start || options.clients.is_none(),
         "finish the pending service startup before changing clients; run `tokenmetry setup`"
@@ -495,10 +500,15 @@ fn setup_command(path: &Path, options: &SetupOptions, ui: Ui) -> Result<Outcome>
             Client::OpenCode => host.opencode_change(&config)?,
         });
     }
-    if let Some(kind) = kind
-        && (!retry_start || !host.autostart_path(kind).exists())
-    {
-        changes.push(host.autostart_change(kind, &config)?);
+    if let Some(kind) = kind {
+        let definition = host.autostart_change(kind, &config, background)?;
+        if !retry_start
+            || definition.before.as_deref().is_none_or(|before| {
+                kind == ServiceKind::Launchd && service::only_adds_background_session(before, &definition.after)
+            })
+        {
+            changes.push(definition);
+        }
     }
     let conflicts: Vec<String> = changes
         .iter()
@@ -719,7 +729,7 @@ fn setup_report(
     }
 }
 
-/// The numeric user id launchctl addresses the GUI session by.
+/// The numeric user id launchctl addresses the login domains by.
 fn uid() -> u32 {
     // SAFETY: getuid has no preconditions and cannot fail.
     unsafe { libc::getuid() }
@@ -733,7 +743,7 @@ fn run_tool(program: &str, args: &[&str]) -> Result<()> {
 /// running, so a repeated setup does not restart the agent.
 fn start_service(kind: ServiceKind, host: &Host, changed: bool, config: &Config) -> Result<String> {
     let path = host.autostart_path(kind);
-    let planned = host.autostart_change(kind, config)?;
+    let planned = host.autostart_change(kind, config, false)?;
     let expected =
         service::definition_command(kind, &planned.after, "").context("cannot read the generated service command")?;
     let saved = std::fs::read_to_string(&path)?;
@@ -744,10 +754,11 @@ fn start_service(kind: ServiceKind, host: &Host, changed: bool, config: &Config)
     let path = path.to_str().context("the service file path is not UTF-8")?;
     let detail = match kind {
         ServiceKind::Launchd => {
-            let domain = format!("gui/{}", uid());
-            let target = format!("{domain}/{}", service::LABEL);
-            let loaded = migration::new_service_loaded(kind, uid())?;
-            match (loaded, changed) {
+            use migration::LaunchdDomain;
+            let (current, loaded) = migration::new_launchd_service(uid())?;
+            let desired = if service::is_background_launchd(&saved) { LaunchdDomain::User } else { LaunchdDomain::Gui };
+            let target = format!("{}/{}", current.target(uid()), service::LABEL);
+            match (loaded, changed || current != desired) {
                 (true, false) => {
                     if migration::new_service_pid(kind, uid()).is_none() {
                         run_tool("launchctl", &["kickstart", "-k", &target])?;
@@ -758,7 +769,7 @@ fn start_service(kind: ServiceKind, host: &Host, changed: bool, config: &Config)
                     if loaded {
                         run_tool("launchctl", &["bootout", &target])?;
                     }
-                    run_tool("launchctl", &["bootstrap", &domain, path])?;
+                    run_tool("launchctl", &["bootstrap", &desired.target(uid()), path])?;
                     format!("{} running", service::LABEL)
                 }
             }
@@ -786,7 +797,8 @@ fn restart_service(host: &Host) -> Result<Option<String>> {
     }
     match kind {
         ServiceKind::Launchd => {
-            run_tool("launchctl", &["kickstart", "-k", &format!("gui/{}/{}", uid(), service::LABEL)])?;
+            let (domain, _) = migration::new_launchd_service(uid())?;
+            run_tool("launchctl", &["kickstart", "-k", &format!("{}/{}", domain.target(uid()), service::LABEL)])?;
             Ok(Some(format!("{} restarted", service::LABEL)))
         }
         ServiceKind::Systemd => {

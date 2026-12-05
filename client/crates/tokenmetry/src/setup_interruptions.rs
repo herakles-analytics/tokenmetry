@@ -60,18 +60,24 @@ fn legacy_fixture(
     database: &Mutex<PathBuf>,
 ) -> Vec<(String, Value)> {
     *database.lock().unwrap() = home.join(".local/state/tokenmetry/queue.sqlite");
+    let name = home.file_name().unwrap().to_str().unwrap();
+    let background = name.starts_with("development");
+    let token_name =
+        if background { "device-token" } else { "device-token-ledger.example-407666b5482b37ea5df955aa577d79c2" };
+    if background {
+        write(home, "background", "");
+        if name != "development-unloaded" {
+            write(home, "headless", "");
+        }
+    }
     let config = write(
         home,
         ".config/ai-usage-ledger/agent.toml",
         &format!(
-            "listen = \"{listen}\"\ndatabase = \"~/.local/state/ai-usage-ledger/queue.sqlite\"\n[server]\nurl = \"https://ledger.example\"\ntoken_file = \"~/.config/ai-usage-ledger/device-token-ledger.example-407666b5482b37ea5df955aa577d79c2\"\n"
+            "listen = \"{listen}\"\ndatabase = \"~/.local/state/ai-usage-ledger/queue.sqlite\"\n[server]\nurl = \"https://ledger.example\"\ntoken_file = \"~/.config/ai-usage-ledger/{token_name}\"\n"
         ),
     );
-    let token = write(
-        home,
-        ".config/ai-usage-ledger/device-token-ledger.example-407666b5482b37ea5df955aa577d79c2",
-        "fixture-token\n",
-    );
+    let token = write(home, &format!(".config/ai-usage-ledger/{token_name}"), "fixture-token\n");
     std::fs::set_permissions(token, std::fs::Permissions::from_mode(0o600)).unwrap();
     let old =
         write(home, if cargo_link { ".cargo/bin/usage-agent" } else { ".local/bin/usage-agent" }, "fixture binary");
@@ -80,18 +86,41 @@ fn legacy_fixture(
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(old, &exe).unwrap();
     }
-    let definition = service::render(
+    let mut definition = service::render(
         ServiceKind::Launchd,
         &ServiceSpec { exe: &exe, config: &config, log: &home.join("Library/Logs/usage-agent.log") },
     )
     .unwrap()
     .replace(service::LABEL, "com.github.niklaserik.usage-agent");
+    if background {
+        definition = definition.replace(
+            "<key>RunAtLoad</key>",
+            "<key>LimitLoadToSessionType</key>\n\t<string>Background</string>\n  <key>RunAtLoad</key>",
+        );
+    }
     write(home, "Library/LaunchAgents/com.github.niklaserik.usage-agent.plist", &definition);
-    write(home, "old-loaded", "");
+    if name != "development-unloaded" {
+        write(home, "old-loaded", "");
+    }
     let launcher = write(
         home,
         "fake-bin/launchctl",
         r#"#!/bin/sh
+case "$2" in
+  gui/*)
+    if test -f "$HOME/headless"; then
+      printf 'Could not find domain for user gui: fixture\n' >&2
+      exit 112
+    elif test "$1" = print && test -f "$HOME/background"; then
+      printf 'Could not find service "fixture"\n' >&2
+      exit 113
+    fi ;;
+  user/*)
+    if ! test -f "$HOME/background"; then
+      printf 'Could not find service "fixture"\n' >&2
+      exit 113
+    fi ;;
+esac
 case "$1/$2" in
   print/*/com.github.niklaserik.usage-agent)
     if test -f "$HOME/old-loaded"; then
@@ -114,6 +143,10 @@ case "$1/$2" in
       *com.github.niklaserik.usage-agent.plist) : > "$HOME/old-loaded"; exit 0 ;;
     esac
     if test -f "$HOME/fail-bootstrap"; then exit 71; fi
+    if test -f "$HOME/background"; then
+      case "$2" in user/*) ;; *) exit 73 ;; esac
+      /usr/bin/grep -q '<key>LimitLoadToSessionType</key>' "$3" || exit 72
+    fi
     : > "$HOME/new-loaded" ;;
   *) exit 99 ;;
 esac
@@ -306,6 +339,8 @@ fn every_interruption_can_resume_and_all_three_mac_layouts_migrate() {
                 ("new service start", "start", false),
                 ("", "standard-mac", false),
                 ("", "development", false),
+                ("stop", "development-stop", false),
+                ("", "development-unloaded", false),
                 ("", "cargo-link-mac", true),
             ] {
                 let root = tempfile::tempdir().unwrap();
@@ -320,6 +355,9 @@ fn every_interruption_can_resume_and_all_three_mac_layouts_migrate() {
                         String::from_utf8_lossy(&interrupted.stdout)
                     );
                 }
+                if directory == "development-stop" {
+                    std::fs::remove_file(home.join("headless")).unwrap();
+                }
                 let held = matches!(step, "client rewrites" | "new definition")
                     .then(|| Queue::open(&home.join(".local/state/tokenmetry/queue.sqlite")).unwrap());
                 let resumed = run_child(&home, "");
@@ -332,10 +370,21 @@ fn every_interruption_can_resume_and_all_three_mac_layouts_migrate() {
                 let queue = Queue::open(&home.join(".local/state/tokenmetry/queue.sqlite")).unwrap();
                 assert_queue(&queue, &expected);
                 assert!(home.join(".local/bin/usage-agent").exists());
-                assert!(
-                    home.join(".config/tokenmetry/device-token-ledger.example-407666b5482b37ea5df955aa577d79c2")
-                        .is_file()
+                let expected_token = if directory.starts_with("development") {
+                    "device-token"
+                } else {
+                    "device-token-ledger.example-407666b5482b37ea5df955aa577d79c2"
+                };
+                let config_path = home.join(".config/tokenmetry/agent.toml");
+                let config = std::fs::read_to_string(config_path).unwrap();
+                assert!(config.contains(&format!("~/.config/tokenmetry/{expected_token}")));
+                assert_eq!(
+                    std::fs::read_to_string(home.join(".config/tokenmetry").join(expected_token)).unwrap(),
+                    "fixture-token\n"
                 );
+                let plist =
+                    std::fs::read_to_string(home.join("Library/LaunchAgents/eu.tokenmetry.agent.plist")).unwrap();
+                assert_eq!(service::is_background_launchd(&plist), directory.starts_with("development"));
                 assert!(!home.join(".tokenmetry-migration.json").exists());
                 drop(held);
                 println!("{step}/{directory}: completed, {} events and both pins preserved", expected.len());
