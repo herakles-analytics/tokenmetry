@@ -281,7 +281,7 @@ pub async fn run(host: &Host, loaded: anyhow::Result<Config>, options: &Options)
             Client::OpenCode => wiring("opencode", host.opencode_change(&config)),
         });
     }
-    checks.push(wiring("autostart", host.autostart_change(crate::service::ServiceKind::for_this_os(), &config)));
+    checks.push(wiring("autostart", host.autostart_change(crate::service::ServiceKind::for_this_os(), &config, false)));
     checks.extend(options.cwd.as_deref().and_then(|cwd| project(&config.projects, cwd)));
     checks.push(receiver(&client, config.listen).await);
     if let (Some(server), false) = (&config.server, options.offline) {

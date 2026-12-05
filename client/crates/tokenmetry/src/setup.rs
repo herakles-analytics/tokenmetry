@@ -405,19 +405,19 @@ pub fn opencode(path: &Path, before: Option<String>, listen: SocketAddr) -> Resu
     })
 }
 
-pub fn autostart(kind: ServiceKind, path: &Path, before: Option<String>, spec: &ServiceSpec) -> Result<Change> {
-    Ok(Change {
+fn autostart(kind: ServiceKind, path: &Path, before: Option<String>, after: String) -> Change {
+    Change {
         target: Target::Autostart,
         path: path.to_path_buf(),
         before,
-        after: service::render(kind, spec)?,
+        after,
         sets: vec![match kind {
             ServiceKind::Launchd => "launchd agent".into(),
             ServiceKind::Systemd => "systemd user unit".into(),
         }],
         conflicts: Vec::new(),
         mode: files::DEFAULT_MODE,
-    })
+    }
 }
 
 pub fn config(path: &Path, before: Option<String>) -> Change {
@@ -556,13 +556,23 @@ impl Host {
         opencode(&path, files::read_optional(&path)?, config.listen)
     }
 
-    pub fn autostart_change(&self, kind: ServiceKind, config: &crate::config::Config) -> Result<Change> {
+    pub fn autostart_change(
+        &self,
+        kind: ServiceKind,
+        config: &crate::config::Config,
+        background: bool,
+    ) -> Result<Change> {
         service::require_absolute_data_paths(config)?;
         let path = self.autostart_path(kind);
         let log = self.log_path();
         let before = files::read_optional(&path)?;
+        let background = kind == ServiceKind::Launchd
+            && (background || before.as_deref().is_some_and(service::is_background_launchd));
         self.plan_for_exe(|exe| {
-            autostart(kind, &path, before.clone(), &ServiceSpec { exe, config: &self.config_path, log: &log })
+            let spec = ServiceSpec { exe, config: &self.config_path, log: &log };
+            let definition =
+                if background { service::render_background_launchd(&spec)? } else { service::render(kind, &spec)? };
+            Ok(autostart(kind, &path, before.clone(), definition))
         })
     }
 }
