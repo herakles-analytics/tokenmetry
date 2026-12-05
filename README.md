@@ -9,6 +9,12 @@ the self-hosted server.
 | [Client](client/README.md) | Collects usage from supported coding tools and syncs it to your chosen ledger. | [Apache-2.0](client/LICENSE) |
 | [Self-hosted server](server/README.md) | Runs a usage ledger and reporting API backed by SQLite. | [AGPL-3.0-only](server/LICENSE) |
 
+## Install
+
+- **Apple Silicon macOS** — install the [Homebrew formulae](https://github.com/herakles-analytics/homebrew-tap) with `brew install herakles-analytics/tap/tokenmetry` or `brew install herakles-analytics/tap/tokenmetry-server`.
+- **Debian 12 (amd64 or arm64)** — [verify the APT archive key and add the source](https://herakles-analytics.github.io/apt/), then run `sudo apt-get install tokenmetry` or `sudo apt-get install tokenmetry-server`.
+- **Direct downloads** — get the packages, source archives, and signed checksums from [GitHub Releases](https://github.com/herakles-analytics/tokenmetry/releases).
+
 ## Example
 
 These screenshots use synthetic events from local runs. The client example
