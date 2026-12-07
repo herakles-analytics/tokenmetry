@@ -358,6 +358,28 @@ fn only_an_error_without_any_token_count_marks_a_failure_report() {
 }
 
 #[test]
+fn codex_sse_timing_records_do_not_count_as_usage() {
+    let completed = [
+        ("event.name", r#"{"stringValue":"codex.sse_event"}"#),
+        ("event.kind", r#"{"stringValue":"response.completed"}"#),
+        ("model", r#"{"stringValue":"gpt-6.1-sol"}"#),
+        ("duration_ms", r#"{"stringValue":"123"}"#),
+    ];
+    let timing = single_record(&completed);
+    assert_eq!(outcome(&timing), (0, 0));
+    assert_eq!(header_scope(&timing), HeaderScope::NoUsage);
+
+    for key in CODEX_TOKEN_COUNTS {
+        let incomplete = single_record(&[completed.as_slice(), &[(key, "null")]].concat());
+        assert_eq!(
+            rejection(&incomplete),
+            Some((Source::Codex, "input_token_count", Problem::Missing)),
+            "{key} is present"
+        );
+    }
+}
+
+#[test]
 fn a_codex_record_without_counts_or_error_is_still_rejected() {
     let silent = single_record(&[
         ("event.name", r#"{"stringValue":"codex.sse_event"}"#),

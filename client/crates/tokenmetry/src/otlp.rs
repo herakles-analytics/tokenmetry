@@ -356,7 +356,7 @@ fn classify(attributes: &Attributes, body: Option<&str>) -> Option<Source> {
         }
         (Some("codex.sse_event"), _)
             if attributes.text("event.kind").as_deref() == Some("response.completed")
-                && !is_codex_failure_report(attributes) =>
+                && !is_codex_non_usage_report(attributes) =>
         {
             Some(Source::Codex)
         }
@@ -376,13 +376,12 @@ pub const CODEX_TOKEN_COUNTS: [&str; 6] = [
     "tool_token_count",
 ];
 
-/// Codex also logs `response.completed` for a response that never completed, such as a
-/// stream cut off when its Responses websocket reaches its time limit, and then retries the
-/// request. That record carries `error.message` and no token counts, so it reports no usage
-/// and is not a usage record. Any token count, even null, keeps it one, so a damaged usage
-/// record is still rejected rather than skipped.
-fn is_codex_failure_report(attributes: &Attributes) -> bool {
-    attributes.text("error.message").is_some() && !CODEX_TOKEN_COUNTS.iter().any(|key| attributes.has(key))
+/// Codex uses the same event kind for SSE timing, failed completions and token accounting.
+/// A timing or error record with no token counts carries no usage. Any counter key, even
+/// one with a null value, keeps the record eligible for usage validation.
+fn is_codex_non_usage_report(attributes: &Attributes) -> bool {
+    !CODEX_TOKEN_COUNTS.iter().any(|key| attributes.has(key))
+        && (attributes.count("duration_ms").is_ok() || attributes.text("error.message").is_some())
 }
 
 struct ParsedUsage {
