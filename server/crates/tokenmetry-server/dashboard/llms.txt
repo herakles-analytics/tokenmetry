@@ -1,0 +1,15 @@
+# Tokenmetry self-hosted server
+
+> Usage reporting for AI coding tools and projects on this installation.
+
+## Dashboard
+
+- [Usage dashboard](/usage): Explore daily API-equivalent cost, tokens, projects, and tools, and export the selected usage as CSV. Switch daily cost, tokens or requests between Lines and stacked Bars; the chart preference is stored locally.
+
+## Reports API
+
+- [Breakdown API](/api/v1/reports/breakdown): Daily usage grouped by device, project, model, and labels.
+- [Daily API](/api/v1/reports/daily): Usage by UTC day and project.
+- [Session counts API](/api/v1/reports/sessions): Distinct sessions within available raw history.
+
+Report endpoints accept RFC 3339 `from` (inclusive) and `to` (exclusive) query parameters. If this installation requires authentication, send an `Authorization: Bearer` header with a read token. An operator can create one with `tokenmetry-server --db /path/to/ledger.sqlite token create NAME --read`.

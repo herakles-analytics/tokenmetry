@@ -52,7 +52,7 @@ pub fn new_tenant_id() -> anyhow::Result<TenantId> {
 
 fn random<const N: usize>() -> anyhow::Result<[u8; N]> {
     let mut bytes = [0u8; N];
-    getrandom::getrandom(&mut bytes).map_err(|_| anyhow::anyhow!("the operating system random source failed"))?;
+    getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("the operating system random source failed"))?;
     Ok(bytes)
 }
 

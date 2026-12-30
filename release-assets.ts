@@ -171,9 +171,11 @@ function buildPackage(output: string, platform: keyof typeof targets, edition: E
     } else {
       const debian = join(directory, "DEBIAN");
       mkdirSync(debian);
+      // reqwest 0.13 verifies TLS with the platform trust store on Linux.
+      const dependencies = "libc6 (>= 2.36), libgcc-s1" + (edition === "client" ? ", ca-certificates" : "");
       writeFileSync(join(debian, "control"), [
         "Package: " + executable, "Version: " + release, "Architecture: " + platform, "Section: utils",
-        "Priority: optional", "Depends: libc6 (>= 2.36), libgcc-s1", "Maintainer: Herakles Analytics AB",
+        "Priority: optional", "Depends: " + dependencies, "Maintainer: Herakles Analytics AB",
         "Homepage: https://tokenmetry.eu", "Description: Tokenmetry " + edition + " for developer-tool usage", "",
       ].join("\n"));
       const copyright = Buffer.concat([

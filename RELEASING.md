@@ -5,7 +5,8 @@ builds the client and self-hosted server for Apple Silicon and Debian 12
 (arm64 and amd64), runs their Rust suites, and produces an unsigned
 release-candidate workflow artifact. It includes both source archives, six
 binary packages and a manifest named SHA256SUMS. Download the combined
-artifact from the completed run. Rerun all jobs if a new attempt is needed.
+artifact from the completed run. If a rerun is authorized, rerun the complete
+workflow so every candidate part belongs to the same run attempt.
 
 For a release, dispatch the workflow on the approved protected tag
 tokenmetry-vX.Y.Z matching the client version. Select **attest** and enter

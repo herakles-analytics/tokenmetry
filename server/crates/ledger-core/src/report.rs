@@ -142,6 +142,9 @@ pub struct UsageBreakdownRow {
     #[serde(flatten)]
     pub totals: ReportTotals,
     pub reasoning_tokens: i64,
+    /// Exact estimate for regrouping in the dashboard, encoded as decimal text to
+    /// avoid losing precision in JavaScript. Existing micro-USD fields stay rounded.
+    pub estimated_cost_usd_attos: Option<String>,
 }
 
 type LabelsKey = [NullsLast<Label>; 4];
@@ -175,6 +178,7 @@ pub fn breakdown(
             labels: labels_of(labels),
             totals: totals.into(),
             reasoning_tokens: totals.reasoning_tokens,
+            estimated_cost_usd_attos: totals.estimated_cost.map(|cost| cost.atto().to_string()),
         })
         .collect()
 }
@@ -373,6 +377,33 @@ mod tests {
             ]
         );
         assert_eq!(rows[0].totals.reported_cost_usd_micros, Some(2468));
+    }
+
+    #[test]
+    fn breakdown_preserves_exact_estimates_for_regrouping() {
+        use crate::event::Tokens;
+        use crate::pricing::tests::sol_price;
+        let tokens = Tokens { input: 0, output: 0, cache_read: 4, cache_write: 0, reasoning: None };
+        let mut slice = slices(vec![fixture("fraction")]).pop().unwrap();
+        slice.totals = Totals::of_event(&tokens, None, Some(&sol_price(None)));
+        let device_names = HashMap::from([(slice.device_id.clone(), DeviceName::parse("laptop").unwrap())]);
+        let parts: Vec<_> = ["one", "two", "three"]
+            .into_iter()
+            .map(|name| {
+                let mut part = slice.clone();
+                part.labels.skill = Some(Label::identifier(name).unwrap());
+                part
+            })
+            .collect();
+        let rows = breakdown(parts.clone(), &device_names);
+        assert_eq!(rows.len(), 3);
+        for row in rows {
+            assert_eq!(row.totals.estimated_cost_usd_micros, Some(0));
+            assert_eq!(row.estimated_cost_usd_attos.as_deref(), Some("400000000000"));
+            let json = serde_json::to_value(row).unwrap();
+            assert_eq!(json["estimatedCostUsdAttos"], "400000000000");
+        }
+        assert_eq!(daily(parts)[0].totals.estimated_cost_usd_micros, Some(1));
     }
 
     #[test]

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Usage · Tokenmetry</title>
+  <link rel="describedby" href="/llms.txt">
+  <script src="/dashboard/theme.js"></script>
+  <link rel="stylesheet" href="/dashboard/styles.css">
+  <script type="module" src="/dashboard/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#usage">Skip to usage</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/usage">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 5h18M3 11h18M3 17h12M7 3v18"/>
+        </svg>
+        Tokenmetry
+      </a>
+      <nav aria-label="Page sections" id="sections" hidden>
+        <a href="#usage" aria-current="location">Usage</a>
+        <a href="#breakdown">Breakdown</a>
+        <a href="#coverage">Coverage</a>
+      </nav>
+      <div class="top-controls">
+        <button id="forget-token" class="link-button" type="button" hidden>Clear read token</button>
+        <label class="theme-label" for="theme">Theme</label>
+        <select id="theme" aria-label="Theme">
+          <option value="tokenmetry">Tokenmetry</option>
+          <option value="neutral">Neutral</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main id="usage" class="page" tabindex="-1">
+    <header class="page-header">
+      <div>
+        <h1>Usage</h1>
+        <p id="period-caption">Self-hosted reporting · UTC days</p>
+      </div>
+      <div class="filters" aria-label="Report filters">
+        <label class="filter"><span>Period</span>
+          <select id="period">
+            <option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="custom">Custom range</option>
+          </select>
+        </label>
+        <label class="filter"><span>Project</span>
+          <select id="project" disabled><option value="">All projects</option></select>
+        </label>
+        <label class="filter"><span>Tool</span>
+          <select id="tool" disabled><option value="">All tools</option></select>
+        </label>
+        <button class="primary" id="export" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4"/>
+          </svg>
+          Export CSV
+        </button>
+      </div>
+    </header>
+
+    <form class="custom-period" id="custom-period" hidden>
+      <label class="filter"><span>From (UTC)</span><input id="start" type="date" required aria-describedby="range-help range-error"></label>
+      <label class="filter"><span>Through (UTC)</span><input id="end" type="date" required aria-describedby="range-help range-error"></label>
+      <button type="submit">Apply dates</button>
+      <p class="muted" id="range-help">Both dates are included. Choose up to 366 days.</p>
+      <p id="range-error" role="alert"></p>
+    </form>
+
+    <p id="status" class="sr-only" role="status"></p>
+    <div class="panel state-panel" id="load-state">
+      <h2>Loading usage</h2>
+      <p>Reading this period from your ledger.</p>
+    </div>
+    <section class="panel state-panel unlock" id="unlock" aria-labelledby="unlock-title" hidden>
+      <h2 id="unlock-title">Read token required</h2>
+      <p id="unlock-message">This server requires a read token to show usage.</p>
+      <p>On the server, create a read token using the ledger’s database settings.</p>
+      <pre><code>tokenmetry-server --db /path/to/ledger.sqlite token create dashboard --read</code></pre>
+      <form id="token-form" autocomplete="off">
+        <label class="filter" for="read-token"><span>Read token</span>
+          <input id="read-token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+        </label>
+        <button class="primary" type="submit">View usage</button>
+      </form>
+      <p class="muted" id="token-help">The dashboard keeps the token in memory until you clear it or reload.</p>
+    </section>
+    <noscript><p class="panel state-panel">Enable JavaScript to view the dashboard.</p></noscript>
+
+    <div id="report" hidden>
+      <div class="day-selection" id="day-selection" hidden>
+        <strong id="selected-day"></strong>
+        <button class="link-button" id="reset-day" type="button">Show full period</button>
+      </div>
+
+      <section class="panel overview" aria-label="Usage overview">
+        <div class="cost">
+          <h2>API-equivalent cost <span class="unit">USD</span></h2>
+          <div class="cost-value" id="total-cost"></div>
+          <dl class="cost-parts">
+            <div><dt>Reported by tools</dt><dd id="reported"></dd></div>
+            <div><dt>Estimated at API prices</dt><dd id="estimated"></dd></div>
+          </dl>
+          <p class="cost-note">Cost at API prices. Subscription spend is separate.</p>
+          <ul class="providers" id="provider-totals" aria-label="Cost by provider"></ul>
+        </div>
+        <div class="trend">
+          <div class="section-heading chart-heading">
+            <div>
+              <h2 id="trend-heading">Daily cost</h2>
+              <span class="muted" id="trend-caption">USD · UTC days</span>
+            </div>
+            <div class="chart-options">
+              <div class="segmented" role="group" aria-label="Chart measure" id="measure-toggle">
+                <button type="button" data-measure="cost" aria-pressed="true">Cost</button>
+                <button type="button" data-measure="tokens" aria-pressed="false">Tokens</button>
+                <button type="button" data-measure="requests" aria-pressed="false">Requests</button>
+              </div>
+              <div class="segmented" role="group" aria-label="Chart style" id="chart-mode-toggle">
+                <button type="button" data-chart-mode="lines" aria-pressed="true">Lines</button>
+                <button type="button" data-chart-mode="bars" aria-pressed="false">Bars</button>
+              </div>
+            </div>
+          </div>
+          <div id="chart" class="chart" role="group" aria-labelledby="trend-heading"></div>
+          <div id="day-inspection" class="day-inspection" aria-hidden="true"></div>
+          <details class="chart-details">
+            <summary id="daily-table-summary">View daily cost table</summary>
+            <div class="table-scroll" id="daily-table"></div>
+          </details>
+        </div>
+      </section>
+
+      <div class="empty-selection" id="empty-selection" hidden></div>
+
+      <dl class="stats" aria-label="Usage totals">
+        <div><dt>Processed tokens</dt><dd id="tokens"></dd><dd class="muted">All token kinds</dd></div>
+        <div><dt>Cache read share</dt><dd id="cache-share"></dd><dd class="muted">Of prompt tokens</dd></div>
+        <div><dt>Requests</dt><dd id="requests"></dd><dd class="muted">Recorded usage events</dd></div>
+        <div><dt>Sessions</dt><dd id="sessions"></dd><dd id="sessions-note" class="muted"></dd></div>
+      </dl>
+
+      <div class="lower">
+        <section class="panel breakdown" id="breakdown" aria-labelledby="breakdown-heading">
+          <div class="section-heading">
+            <h2 id="breakdown-heading">Usage breakdown</h2>
+            <div class="segmented" role="group" aria-label="Group usage by">
+              <button id="by-model" type="button" aria-pressed="true">Models</button>
+              <button id="by-project" type="button" aria-pressed="false">Projects</button>
+            </div>
+          </div>
+          <div class="table-scroll" id="breakdown-table" tabindex="0" role="region" aria-label="Usage breakdown table, scroll for more columns"></div>
+        </section>
+
+        <section class="panel token-kinds" aria-labelledby="tokens-heading">
+          <div class="section-heading"><h2 id="tokens-heading">Token kinds</h2></div>
+          <div id="token-bar"></div>
+          <dl id="token-kinds"></dl>
+          <p class="muted">Reasoning is included in output. Cached reads count toward processed tokens.</p>
+        </section>
+      </div>
+
+      <section class="coverage" id="coverage" aria-labelledby="coverage-title">
+        <h2 id="coverage-title">Data coverage</h2>
+        <div>
+          <p id="missing-prices"></p>
+          <p id="unallocated"></p>
+        </div>
+        <button id="show-unallocated" type="button" hidden>Show unallocated</button>
+      </section>
+    </div>
+    <footer>Tokenmetry <span aria-hidden="true">·</span> Self-hosted usage ledger</footer>
+  </main>
+</body>
+</html>

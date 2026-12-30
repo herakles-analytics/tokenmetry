@@ -4,6 +4,6 @@ members = ["crates/ledger-core", "crates/ledger-store", "crates/tokenmetry-serve
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "AGPL-3.0-only"
 publish = false
