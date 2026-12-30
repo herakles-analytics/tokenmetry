@@ -13,7 +13,9 @@ use std::time::Duration;
 use ledger_core::event::{Allocation, Source, Tokens, UsageEvent};
 use ledger_core::ids::{DeviceId, DeviceName, EventId, ModelName, ProjectId, SessionId, TenantId};
 use ledger_core::labels::{Label, Labels};
-use ledger_core::pricing::{AttoUsd, LongContext, ModelPrice, PriceBook, gemini_prices, seed_prices};
+use ledger_core::pricing::{
+    AttoUsd, LongContext, ModelPrice, PriceBook, december_2026_prices, gemini_prices, seed_prices,
+};
 use ledger_core::report::{
     self, DailyUsageRow, SessionCounts, SessionTouch, UsageBreakdownRow, UsageReportRow, UsageSlice,
 };
@@ -33,8 +35,12 @@ use crate::{
 };
 
 /// Each entry upgrades the schema by one `user_version`.
-const MIGRATIONS: [&str; 3] =
-    [include_str!("sqlite/schema_v1.sql"), include_str!("sqlite/schema_v2.sql"), include_str!("sqlite/schema_v3.sql")];
+const MIGRATIONS: [&str; 4] = [
+    include_str!("sqlite/schema_v1.sql"),
+    include_str!("sqlite/schema_v2.sql"),
+    include_str!("sqlite/schema_v3.sql"),
+    include_str!("sqlite/schema_v4.sql"),
+];
 
 /// Why a blocking call failed, before it is named after its operation.
 enum Failure {
@@ -272,7 +278,7 @@ impl SqliteStore {
         let open = || -> Op<Self> {
             let connection = Connection::open_with_flags(path, flags)?;
             connection.busy_timeout(Duration::from_secs(5))?;
-            let version: usize = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+            let version = schema_version(&connection)?;
             if version != MIGRATIONS.len() {
                 return Err(StoreError::Storage {
                     operation: "open",
@@ -334,9 +340,14 @@ fn read_installation(connection: &Connection) -> Op<Installation> {
     Ok(Installation { id: parsed(TenantId::parse(&id))?, organization_name })
 }
 
+fn schema_version(connection: &Connection) -> Op<usize> {
+    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    usize::try_from(version).map_err(|_| Failure::Unreadable)
+}
+
 fn migrate(connection: &mut Connection) -> Op<()> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let version: usize = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let version = schema_version(&transaction)?;
     if version > MIGRATIONS.len() {
         return Err(StoreError::Storage { operation: "migrate", detail: "schema is newer than this server" }.into());
     }
@@ -345,9 +356,11 @@ fn migrate(connection: &mut Connection) -> Op<()> {
         match index {
             0 => seed_prices().iter().try_for_each(|price| write_price(&transaction, price))?,
             2 => gemini_prices().iter().try_for_each(|price| seed_price(&transaction, price))?,
+            3 => seed_december_prices(&transaction)?,
             _ => {}
         }
-        transaction.pragma_update(None, "user_version", index + 1)?;
+        let next_version = i64::try_from(index + 1).map_err(|_| Failure::Unreadable)?;
+        transaction.pragma_update(None, "user_version", next_version)?;
     }
     transaction.commit()?;
     Ok(())
@@ -598,6 +611,23 @@ fn price_book(connection: &Connection) -> Op<PriceBook> {
     let prices =
         collect(connection.prepare_cached(&format!("select {PRICE_COLUMNS} from model_prices"))?, [], read_price)?;
     Ok(PriceBook::new(prices))
+}
+
+/// Compare against the unmodified timeline, even for models with two new starts.
+/// A later seed must never end an operator's earlier price.
+fn seed_december_prices(connection: &Connection) -> Op<()> {
+    let before = price_book(connection)?;
+    let defaults = PriceBook::new(seed_prices().into_iter().chain(gemini_prices()));
+    for price in december_2026_prices() {
+        if let Some(start) = price.effective_from
+            && let Some(previous) = before.price_at(&price.model, start)
+            && Some(previous) != defaults.price_at(&price.model, start)
+        {
+            continue;
+        }
+        seed_price(connection, &price)?;
+    }
+    Ok(())
 }
 
 /// Writes a seeded price unless one is already recorded for the same model and start, so
@@ -1135,6 +1165,21 @@ mod tests {
     use super::*;
     use crate::contract::Fixture;
 
+    #[test]
+    fn invalid_or_newer_schema_versions_are_not_migrated() {
+        for version in [-1, 5] {
+            let mut connection = Connection::open_in_memory().unwrap();
+            connection.pragma_update(None, "user_version", version).unwrap();
+            assert!(migrate(&mut connection).is_err());
+            let remaining: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+            assert_eq!(remaining, version);
+            let tables: i64 = connection
+                .query_row("select count(*) from sqlite_master where type = 'table'", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(tables, 0, "an incompatible database must not receive migration writes");
+        }
+    }
+
     async fn fixture() -> Fixture<SqliteStore> {
         let installation = Installation {
             id: TenantId::parse("11111111-1111-4111-8111-111111111111").unwrap(),
@@ -1176,6 +1221,41 @@ mod tests {
         prices.iter().find(|price| price.model.as_str() == model).map(|price| price.input_usd_per_mtok)
     }
 
+    #[tokio::test]
+    async fn seeded_prices_distinguish_model_versions_and_effective_dates() {
+        let store = fixture().await.store;
+        let prices = |day: &str| store.current_prices(Timestamp::parse_rfc3339(day).unwrap());
+        let november = prices("2026-11-29T23:59:59Z").await.unwrap();
+        assert_eq!(input_price(&november, "gpt-5.6-sol"), Some(4.0));
+        assert_eq!(input_price(&november, "gpt-5.6"), None);
+        let december = prices("2026-12-18T00:00:00Z").await.unwrap();
+        for (model, input) in [
+            ("gpt-6.3-astra", 8.0),
+            ("gpt-6.2-astra", 8.0),
+            ("gpt-6-astra", 10.0),
+            ("gpt-6.2-sol", 2.0),
+            ("gpt-5.6-sol", 5.0),
+            ("gpt-5.6", 5.0),
+            ("claude-opus-5-5", 4.0),
+            ("gemini-2.5-pro", 0.75),
+            ("gemini-4-carbon", 4.0),
+        ] {
+            assert_eq!(input_price(&december, model), Some(input), "{model}");
+        }
+        assert_eq!(input_price(&december, "gpt-6.3-astra-private"), None);
+        let astra = december.iter().find(|p| p.model.as_str() == "gpt-6.3-astra").unwrap();
+        let mut prompt =
+            Tokens { input: 170_000, cache_read: 100_000, cache_write: 2_000, output: 1_000, reasoning: None };
+        assert_eq!(astra.estimate(&prompt).rounded_micros(), 1_460_000);
+        prompt.cache_write += 1;
+        assert_eq!(astra.estimate(&prompt).rounded_micros(), 2_900_020);
+        let january = prices("2027-01-12T00:00:00Z").await.unwrap();
+        assert_eq!(input_price(&january, "gemini-2.5-pro"), Some(1.5));
+        for model in ["gemini-4-argon", "gemini-4-carbon"] {
+            assert_eq!(january.iter().find(|p| p.model.as_str() == model).unwrap().cache_write_usd_per_mtok, 5.0);
+        }
+    }
+
     /// A new database lists Google's Gemini prices, and a dated price only from its start.
     #[tokio::test]
     async fn a_new_database_lists_gemini_prices_in_force() {
@@ -1210,7 +1290,7 @@ mod tests {
             let connection = Connection::open(&path).unwrap();
             connection
                 .execute_batch(
-                    "delete from model_prices where model like 'gemini-%' and model <> 'gemini-2.5-pro'; \
+                    "delete from model_prices where model like 'gemini-%' and (model <> 'gemini-2.5-pro' or effective_from is not null); \
                      pragma user_version = 2;",
                 )
                 .unwrap();
@@ -1220,11 +1300,49 @@ mod tests {
         let prices = store.current_prices(now).await.unwrap();
         assert_eq!(input_price(&prices, "gemini-2.5-pro"), Some(9.0), "the operator's price wins");
         assert_eq!(input_price(&prices, "gemini-3.8-flash"), Some(0.75));
-        assert_eq!(prices.iter().filter(|price| price.model.as_str().starts_with("gemini-")).count(), 11);
+        assert_eq!(prices.iter().filter(|price| price.model.as_str().starts_with("gemini-")).count(), 14);
         let january = store.current_prices(Timestamp::parse_rfc3339("2027-01-01T00:00:00Z").unwrap()).await.unwrap();
         assert_eq!(input_price(&january, "gemini-3.8-flash"), Some(1.5));
+        assert_eq!(input_price(&january, "gemini-2.5-pro"), Some(9.0), "later defaults must not end an override");
         drop(store);
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn version_4_keeps_operator_prices_at_the_same_or_an_earlier_start() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..3] {
+            connection.execute_batch(sql).unwrap();
+        }
+        for price in seed_prices().into_iter().chain(gemini_prices()) {
+            write_price(&connection, &price).map_err(|error| named("seed", error)).unwrap();
+        }
+        let operator_price = |model: &str, from: Option<Timestamp>| ModelPrice {
+            model: ModelName::parse(model).unwrap(),
+            effective_from: from,
+            input_usd_per_mtok: 9.0,
+            source_url: "https://example.com/operator".to_owned(),
+            ..seed_prices().remove(0)
+        };
+        let before = Day::parse("2026-11-28").unwrap().start();
+        let after = Day::parse("2027-01-15").unwrap().start();
+        let overrides = [
+            operator_price("gpt-6.3-astra", None),
+            operator_price("gpt-5.6-sol", Some(before)),
+            operator_price("gemini-4-carbon", None),
+        ];
+        for price in &overrides {
+            write_price(&connection, price).map_err(|error| named("save", error)).unwrap();
+        }
+        connection.pragma_update(None, "user_version", 3).unwrap();
+        migrate(&mut connection).map_err(|error| named("migrate", error)).unwrap();
+        let book = price_book(&connection).map_err(|error| named("read", error)).unwrap();
+        for price in &overrides {
+            assert_eq!(book.price_at(&price.model, after), Some(price));
+        }
+        let previous = before.checked_add_millis(-1).unwrap();
+        assert_eq!(book.price_at(&overrides[1].model, previous).unwrap().input_usd_per_mtok, 4.0);
+        assert_eq!(book.price_at(&ModelName::parse("gpt-6.2-sol").unwrap(), after).unwrap().input_usd_per_mtok, 2.0);
     }
 
     /// A version 1 database keeps every usage row through the version 2 rebuild, and then
@@ -1281,12 +1399,12 @@ mod tests {
         );
 
         let connection = Connection::open(&path).unwrap();
-        let version: usize = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        assert_eq!(version, 3);
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 4);
         let gemini: i64 = connection
             .query_row("select count(*) from model_prices where model like 'gemini-%'", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(gemini, 14, "version 3 seeds the Gemini prices on an upgraded database");
+        assert_eq!(gemini, 24, "versions 3 and 4 seed Gemini prices on an upgraded database");
         let kept: (String, String, i64, String) = connection
             .query_row(
                 "select e.source || '/' || e.effort, d.project_id || '/' || d.estimated_cost_attousd, \

@@ -32,7 +32,7 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Serve ingest and reports.
+    /// Serve the dashboard, ingest and reports.
     Serve {
         #[arg(long, default_value = "127.0.0.1:8788")]
         listen: SocketAddr,

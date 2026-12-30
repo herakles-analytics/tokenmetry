@@ -16,10 +16,10 @@ publisher = "Herakles Analytics AB"
 
 [dependencies]
 ledger-core = { path = "../ledger-core" }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]

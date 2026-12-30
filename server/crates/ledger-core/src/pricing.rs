@@ -284,6 +284,75 @@ pub fn gemini_prices() -> Vec<ModelPrice> {
         .collect()
 }
 
+/// SQLite version 4 catches up with the hosted Claude and GPT-6.2 seeds and the
+/// 2026-12-18 Standard price review. Dates without a time zone start at midnight UTC.
+pub fn december_2026_prices() -> Vec<ModelPrice> {
+    const OPENAI: &str = "https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true";
+    const GOOGLE: &str = "https://aistudio.google.com/docs/pricing";
+    const CLAUDE: &str = "https://platform.claude.com/docs/en/about-claude/pricing";
+    let gpt = Some(LongContext {
+        threshold_tokens: 272_000,
+        input_multiplier: 2.0,
+        cache_multiplier: 2.0,
+        output_multiplier: 1.5,
+    });
+    let haiku = Some(LongContext {
+        threshold_tokens: 100_000,
+        input_multiplier: 5.0,
+        cache_multiplier: 5.0,
+        output_multiplier: 5.0,
+    });
+    let checked = "2026-12-18";
+    let regular = Some("2026-11-30");
+    let redirect = Some("2026-12-01");
+    let writes = Some("2027-01-12");
+    const ASTRA_63: &str = "https://developers.openai.com/api/docs/models/gpt-6.3-astra";
+    const ASTRA_62: &str = "https://developers.openai.com/api/docs/models/gpt-6.2-astra";
+    const SOL_62: &str = "https://developers.openai.com/api/docs/models/gpt-6.2-sol";
+    const SOL_56: &str = "https://developers.openai.com/api/docs/models/gpt-5.6-sol";
+    // Model, start, input, cache read, cache write, output, long context, source, check date.
+    let rows = [
+        ("gpt-6.3-astra", None, 8.0, 0.4, 10.0, 40.0, gpt, ASTRA_63, checked),
+        ("gpt-6.2-astra", None, 8.0, 0.4, 10.0, 40.0, gpt, ASTRA_62, "2026-12-09"),
+        ("gpt-6.2-sol", None, 2.0, 0.1, 2.5, 10.0, gpt, SOL_62, "2026-12-09"),
+        ("gpt-6-astra", None, 10.0, 1.0, 12.5, 50.0, gpt, OPENAI, checked),
+        ("gpt-6-sol", None, 2.0, 0.2, 2.5, 10.0, gpt, OPENAI, checked),
+        ("gpt-5.6-sol", regular, 5.0, 0.5, 6.25, 30.0, gpt, OPENAI, checked),
+        ("gpt-5.6", regular, 5.0, 0.5, 6.25, 30.0, gpt, SOL_56, checked),
+        // The Long table confirms 2x cache, with no earlier switch date.
+        ("gpt-5.6-terra", Some(checked), 2.0, 0.2, 2.5, 12.0, gpt, OPENAI, checked),
+        ("gpt-5.6-luna", Some(checked), 0.2, 0.02, 0.25, 1.2, gpt, OPENAI, checked),
+        ("claude-fable-5-2", None, 8.0, 0.2, 16.0, 40.0, None, CLAUDE, checked),
+        ("claude-opus-5-5", None, 4.0, 0.2, 8.0, 20.0, None, CLAUDE, "2026-11-09"),
+        ("claude-sonnet-5-5", None, 2.0, 0.1, 4.0, 10.0, None, CLAUDE, "2026-11-09"),
+        ("claude-haiku-5-5", None, 0.1, 0.01, 0.2, 0.5, haiku, CLAUDE, "2026-11-09"),
+        // https://aistudio.google.com/docs/deprecations specifies the replacement rates.
+        ("gemini-2.5-pro", redirect, 0.75, 0.075, 0.75, 3.75, None, GOOGLE, checked),
+        ("gemini-2.5-pro", Some("2027-01-01"), 1.5, 0.15, 1.5, 7.5, None, GOOGLE, checked),
+        ("gemini-2.5-flash", redirect, 0.3, 0.03, 0.3, 2.5, None, GOOGLE, checked),
+        ("gemini-4-carbon", None, 4.0, 0.2, 4.0, 20.0, None, GOOGLE, checked),
+        ("gemini-4-neon", None, 3.0, 0.15, 3.0, 15.0, None, GOOGLE, checked),
+        ("gemini-4-hydrogen", None, 1.5, 0.075, 1.5, 7.5, None, GOOGLE, checked),
+        ("gemini-4-argon", writes, 4.0, 0.2, 5.0, 20.0, None, GOOGLE, checked),
+        ("gemini-4-carbon", writes, 4.0, 0.2, 5.0, 20.0, None, GOOGLE, checked),
+        ("gemini-4-neon", writes, 3.0, 0.15, 3.75, 15.0, None, GOOGLE, checked),
+        ("gemini-4-hydrogen", writes, 1.5, 0.075, 1.875, 7.5, None, GOOGLE, checked),
+    ];
+    rows.into_iter()
+        .map(|(model, start, input, cached, write, output, long_context, source, day)| ModelPrice {
+            model: ModelName::parse(model).expect("a valid model name"),
+            effective_from: start.map(|date| Day::parse(date).expect("a valid day").start()),
+            input_usd_per_mtok: input,
+            cached_input_usd_per_mtok: cached,
+            cache_write_usd_per_mtok: write,
+            output_usd_per_mtok: output,
+            long_context,
+            source_url: source.to_owned(),
+            checked_on: Day::parse(day).expect("a valid day"),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -357,7 +426,7 @@ pub(crate) mod tests {
 
     #[test]
     fn every_seeded_figure_is_exact_and_finer_figures_are_refused() {
-        for price in seed_prices() {
+        for price in seed_prices().into_iter().chain(gemini_prices()).chain(december_2026_prices()) {
             assert_eq!(price.check(), Ok(()), "{}", price.model);
         }
         let finer = ModelPrice { cached_input_usd_per_mtok: 0.000_000_5, ..sol_price(None) };

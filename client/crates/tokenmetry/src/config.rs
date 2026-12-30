@@ -139,7 +139,8 @@ pub fn default_token_file(config_path: &Path, url: &str) -> PathBuf {
     let canonical = canonical_destination(url);
     let digest = Sha256::digest(canonical.as_bytes());
     // Existing configurations at the old origin can still use their original token file.
-    if format!("{digest:x}") == LEGACY_CLOUD_DESTINATION_SHA256 {
+    let digest_hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    if digest_hex == LEGACY_CLOUD_DESTINATION_SHA256 {
         return dir.join(TOKEN_FILE_NAME);
     }
     let host: String = canonical

@@ -1,6 +1,6 @@
 [package]
 name = "tokenmetry-server"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,9 +13,9 @@ publisher = "Herakles Analytics AB"
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
-base64 = "0.22"
+base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
-getrandom = "0.2"
+getrandom = "0.4"
 ledger-core = { path = "../ledger-core" }
 ledger-store = { path = "../ledger-store" }
 serde = { version = "1", features = ["derive"] }
@@ -26,6 +26,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
 http-body-util = "0.1"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }

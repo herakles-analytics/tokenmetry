@@ -18,6 +18,7 @@ use ledger_store::{Installation, RollupOutcome, Store, StoreResult};
 
 pub mod api;
 pub mod auth;
+mod dashboard;
 pub mod error;
 pub mod tokens;
 
@@ -79,6 +80,7 @@ impl<S: Store> AppState<S> {
 
 pub fn router<S: Store>(state: AppState<S>) -> Router {
     Router::new()
+        .merge(dashboard::routes())
         .route("/health", get(api::health))
         .route("/api/v1/installation", get(api::installation::<S>))
         .route("/api/v1/ingest", post(api::ingest::<S>))

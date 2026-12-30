@@ -115,6 +115,61 @@ fn tenant() -> TenantId {
     TenantId::parse(TENANT).unwrap()
 }
 
+#[tokio::test]
+async fn dashboard_is_embedded_but_reports_keep_their_read_boundary() {
+    let server = server(ReadAccess::TokenRequired).await;
+    for (path, mime) in [
+        ("/", "text/html"),
+        ("/usage", "text/html"),
+        ("/llms.txt", "text/plain"),
+        ("/dashboard/app.js", "text/javascript"),
+        ("/dashboard/model.js", "text/javascript"),
+        ("/dashboard/theme.js", "text/javascript"),
+        ("/dashboard/styles.css", "text/css"),
+    ] {
+        let (status, headers, body) = server.raw(Method::GET, path, None, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(headers["content-type"].to_str().unwrap().starts_with(mime));
+        assert_eq!(headers["cache-control"], "no-store");
+        assert_eq!(headers["x-content-type-options"], "nosniff");
+        assert_eq!(headers["referrer-policy"], "no-referrer");
+        let policy = headers["content-security-policy"].to_str().unwrap();
+        assert!(policy.contains("default-src 'none'"));
+        assert!(policy.contains("frame-ancestors 'none'"));
+        assert!(!policy.contains("unsafe-inline"));
+        assert!(!body.is_empty());
+        assert!(!String::from_utf8_lossy(&body).contains(TENANT));
+    }
+    for path in ["/dashboard/../Cargo.toml", "/dashboard/app.ts", "/dashboard/unknown.js"] {
+        assert_eq!(server.raw(Method::GET, path, None, None).await.0, StatusCode::NOT_FOUND);
+    }
+    let path = format!("/api/v1/reports/breakdown?{RANGE}");
+    assert_eq!(server.call(Method::GET, &path, None, None).await.0, StatusCode::UNAUTHORIZED);
+    let read = server.read_token("dashboard").await;
+    assert_eq!(server.call(Method::GET, &path, Some(&read), None).await.0, StatusCode::OK);
+    let name = DeviceName::parse("dashboard").unwrap();
+    server.store.revoke_read_token(&tenant(), &name, now()).await.unwrap().unwrap();
+    assert_eq!(server.call(Method::GET, &path, Some(&read), None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn dashboard_reports_refuse_another_installations_read_token() {
+    let first = server(ReadAccess::TokenRequired).await;
+    let second_installation = Installation {
+        id: TenantId::parse("a5d50bf3-317a-472e-9fd8-50a27d933eb9").unwrap(),
+        organization_name: "Other".to_owned(),
+    };
+    let store = SqliteStore::open_in_memory(&second_installation, now()).unwrap();
+    let state = AppState::new(store.clone(), ReadAccess::TokenRequired, Arc::new(|| Some(now()))).await.unwrap();
+    let second = Server { app: router(state), store };
+    let token = first.read_token("first-dashboard").await;
+    for report in ["breakdown", "sessions"] {
+        let path = format!("/api/v1/reports/{report}?{RANGE}");
+        assert_eq!(first.call(Method::GET, &path, Some(&token), None).await.0, StatusCode::OK);
+        assert_eq!(second.call(Method::GET, &path, Some(&token), None).await.0, StatusCode::UNAUTHORIZED);
+    }
+}
+
 fn event(id: &str, occurred_at: &str) -> Value {
     json!({
         "eventId": id,

@@ -832,7 +832,9 @@ fn write_executable(home: &Home, path: &str, script: &str) -> PathBuf {
 fn install_fixture_binary(home: &Home) -> PathBuf {
     let path = home.path().join(".local/bin/tokenmetry");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_tokenmetry"), &path).unwrap();
+    // Keep the writable executable descriptor out of this process: another test's
+    // fork could inherit it before close and make exec fail with ETXTBSY on Linux.
+    assert!(Command::new("/bin/cp").arg(env!("CARGO_BIN_EXE_tokenmetry")).arg(&path).status().unwrap().success());
     path
 }
 

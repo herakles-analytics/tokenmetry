@@ -20,11 +20,20 @@ jobs:
       run:
         working-directory: ${{ matrix.edition }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.99.1 --profile minimal
-      - run: cargo +1.99.1 test --locked --workspace
+      - run: rustup toolchain install 1.101.0 --profile minimal
+      - run: cargo +1.101.0 test --locked --workspace
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: matrix.edition == 'server'
+        with:
+          node-version: '24.24.0'
+      - name: Check embedded dashboard sources
+        if: matrix.edition == 'server'
+        run: |
+          node crates/tokenmetry-server/dashboard/build.ts --check
+          node --test crates/tokenmetry-server/dashboard/model.test.ts
 
   dependency-review:
     if: github.event_name == 'pull_request'
@@ -44,13 +53,13 @@ jobs:
       matrix:
         language: [rust, actions]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
